@@ -110,25 +110,26 @@ def read_command_line():
                              "  1. xyz  (xyz file)\n"
                              "  2. pqr  (PQR file for charges)\n"
                              "  3. field (PLT/GNU file for field)\n"
+                             "  4. potential (PLT/GNU file for potential)\n"
                              "  4. density (PLT/GNU file for charge density)")
     parser.add_argument("-n", "--num_ex_freq", type=int, default=0,
                         help="[integer]\n"
-                             "number of frequencies for PQR or FIELD or DENSITY")
+                             "number of frequencies for PQR or FIELD or POTENTIAL or DENSITY")
     parser.add_argument("-freq", "--frequencies", type=str,
                         help="[float]\n"
-                             "frequencies (eV) for PQR or FIELD or DENSITY")
+                             "frequencies (eV) for PQR or FIELD or POTENTIAL or DENSITY")
     parser.add_argument("-min_freq", "--min_freq", type=float, default=-1.0,
                         help="[float]\n"
                              "min. freq (eV) \n"
-                             "for PQR or FIELD or DENSITY (alternative to -freq)")
+                             "for PQR or FIELD or POTENTIAL or DENSITY (alternative to -freq)")
     parser.add_argument("-max_freq", "--max_freq", type=float, default=-1.0,
                         help="[float]\n"
                              "max. freq (eV) \n"
-                             "for PQR or FIELD or DENSITY (alternative to -freq)")
+                             "for PQR or FIELD or POTENTIAL or DENSITY (alternative to -freq)")
     parser.add_argument("-step", "--step", type=float, default=-1.0,
                         help="[float]\n"
                              "step (eV) \n"
-                             "for PQR or FIELD or DENSITY (alternative to -freq)")
+                             "for PQR or FIELD or POTENTIAL or DENSITY (alternative to -freq)")
     parser.add_argument("-scale_e0", "--scale_e0", type=float, default=1.0,
                         help="[float]\n"
                              "scale electric field intensity in input\n"
@@ -198,9 +199,9 @@ def read_command_line():
         sys.exit(1)
 
     # Handling defaults and conditions
-    if args.what not in ['xyz', 'pqr', 'field', 'density']:
+    if args.what not in ['xyz', 'pqr', 'field', 'potential', 'density']:
         print(f"\nWhat option '{args.what}' not recognized"
-              f"Valid options are: xyz, pqr, field, density")
+              f"Valid options are: xyz, pqr, field, potential, density")
         exit(1)
 
     # field_dir
@@ -310,7 +311,7 @@ def write_plot_script(file_python, csv_file, plane, what):
     dim_1 = plane[0]
     dim_2 = plane[1]
 
-    if (what == "field") :
+    if (what == "field" or what == "potential") :
         sel_palette = "jet"
     elif (what == "density") :
         sel_palette = "seismic"
@@ -358,7 +359,7 @@ def plot_2d_map(csv_file, plane, what):
     dir_1 = plane[0]
     dir_2 = plane[1]
 
-    if (what == "field") :
+    if (what == "field" or what == "potential") :
         sel_palette = "jet"
     elif (what == "density") :
         sel_palette = "seismic"
@@ -467,9 +468,13 @@ def plot_planes_maps(args, frequencies):
                    file_python = folder_planes+root_filename+"-"+pol_name[j]+"-"+form_freq+"-p-"+form_coord_plane+".py"
                    csv_file_python = root_filename+"-"+pol_name[j]+"-"+form_freq+"-p-"+form_coord_plane+".csv"
                    write_plot_script(file_python,csv_file_python,args.plane, args.what)
-                elif(args.what == "density"):
-                   what1 = "-densityRe"
-                   what2 = "-densityIm"
+                elif(args.what == "density" or args.what == "potential"):
+                   if (args.what == "density") :
+                       what1 = "-densityRe"
+                       what2 = "-densityIm"
+                   else:
+                       what1 = "-VRe"
+                       what2 = "-VIm"
                    #plot 2D Re
                    csv_file = folder_planes+root_filename+"-"+pol_name[j]+"-"+form_freq+"-p-"+form_coord_plane+what1+".csv"
                    plot_2d_map(csv_file,args.plane,args.what)

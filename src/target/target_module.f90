@@ -128,6 +128,8 @@ module target_module
       procedure :: calculate_induced_field_at_point
       procedure :: calculate_density_at_point
       procedure :: calculate_density_at_point_q_mu_separated
+      procedure :: calculate_potential_at_point
+      procedure :: calculate_potential_at_point_q_mu_separated
    end type target_type
     
    class (target_type), pointer, save :: target_
@@ -2134,5 +2136,61 @@ contains
       densities(:) = zero
    
    end function calculate_density_at_point_q_mu_separated
+
+
+   !> Function for calculating the potential at a specific point
+   !!    Input   : target_      -- model 
+   !!    Input   : point_coord  -- coordinates of the point
+   !!    Input   : variables_w  -- w-variables
+   !!    Output  : potential      -- Potential
+   function calculate_potential_at_point(target_,point_coord,variables_w) &
+            result(potential)
+   
+      implicit none
+       
+      !input/output variables
+      class(target_type), intent(in)     :: target_
+      real(dp), dimension(3), intent(in) :: point_coord
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+      complex(dp) :: potential
+   
+      if(target_%name_.ne.'wfq'.and. &
+         target_%name_.ne.'wfqfmu'.and. &
+         target_%name_.ne.'bem') &
+         call out_%error("Target name: "//trim(target_%name_)//&
+                         " not recognised")
+   
+      potential = zero
+   
+   end function calculate_potential_at_point
+
+
+   !> Function for calculating the potential at a specific point 
+   !! separating q and mu contributions
+   !!    Input   : target_      -- model 
+   !!    Input   : point_coord  -- coordinates of the point
+   !!    Input   : variables_w  -- w-variables
+   !!    Output  : potentials   -- 3D array: (1) FQ (2) FMu (3) Total
+   function calculate_potential_at_point_q_mu_separated(target_,     &
+                                                        point_coord, &
+                                                        variables_w) &
+            result(potentials)
+   
+      implicit none
+       
+      !input/output variables
+      class(target_type), intent(in)     :: target_
+      real(dp), dimension(3), intent(in) :: point_coord
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+      complex(dp), dimension(3) :: potentials
+   
+      if(target_%name_.ne.'wfqmu') &
+         call out_%error("Target name: "//trim(target_%name_)//&
+                         " not recognised")
+   
+      potentials(:) = zero
+   
+   end function calculate_potential_at_point_q_mu_separated
+
 
 end module target_module

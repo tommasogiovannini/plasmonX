@@ -123,6 +123,8 @@ module bem_module
                    calculate_dynamic_polar_bem
       procedure :: calculate_induced_field_at_point => &
                    calculate_induced_field_at_point_bem
+      procedure :: calculate_potential_at_point => &
+                   calculate_potential_at_point_bem
       ! accurate green function subroutines, defined in the interface
       procedure :: construct_accurate_green_function
       procedure :: flat_integration_diagonal
@@ -1211,5 +1213,73 @@ contains
       endif
        
    end function calculate_induced_field_at_point_bem
+
+
+   !> Function for calculating the potential at a specific point
+   !!    Input   : target_      -- model 
+   !!    Input   : point_coord  -- coordinates of the point
+   !!    Input   : variables_w  -- w-variables
+   !!    Output  : potential    -- Potential
+   function calculate_potential_at_point_bem(target_,point_coord, &
+                                             variables_w) result(potential)
+  
+      implicit none
+       
+      !input/output variables
+      class(bem_type), intent(in) :: target_
+      real(dp), dimension(3), intent(in) :: point_coord
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+      complex(dp) :: potential
+  
+      !internal variables
+      integer  :: i, l
+      real(dp), dimension(3) :: d_IJ
+      real(dp) :: distIJ
+      real(dp) :: distIJ_lowest
+      real(dp) :: distIJ_BEM
+      real(dp) :: distIJ_grid
+      logical :: is_out
+       
+      !we will check if the point is inside or outside bem surface
+      l = 1 
+      distIJ_lowest = 1.0d6
+      do i = 1, target_%n_var
+         d_IJ(1)   = (target_%coord(1,i)-point_coord(1))*tobohr
+         d_IJ(2)   = (target_%coord(2,i)-point_coord(2))*tobohr
+         d_IJ(3)   = (target_%coord(3,i)-point_coord(3))*tobohr
+         distIJ = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2)
+         if (distIJ_lowest.gt.distIJ) then
+            distIJ_lowest = distIJ 
+            l = i
+         endif
+      enddo
+
+      !distance tesserae "l" wrt BEM center
+      d_IJ(1)   = (target_%coord(1,l)-target_%center_of_mass(1))*tobohr
+      d_IJ(2)   = (target_%coord(2,l)-target_%center_of_mass(2))*tobohr
+      d_IJ(3)   = (target_%coord(3,l)-target_%center_of_mass(3))*tobohr    
+      distIJ_BEM = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2) + 0.5d0*tobohr
+
+      !distance point wrt BEM center
+      d_IJ(1)   = (point_coord(1)-target_%center_of_mass(1))*tobohr
+      d_IJ(2)   = (point_coord(2)-target_%center_of_mass(2))*tobohr
+      d_IJ(3)   = (point_coord(3)-target_%center_of_mass(3))*tobohr    
+      distIJ_grid = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2)
+
+      is_out = .false.
+      !check if the point is outside or inside the BEM surface
+      if(distIJ_grid.gt.distIJ_bem) is_out = .true.
+
+      potential = cmplx(zero, zero, kind=dp)
+      if (is_out) then
+         do i = 1, target_%n_var
+            d_IJ(1)   = (target_%coord(1,i)-point_coord(1))*tobohr
+            d_IJ(2)   = (target_%coord(2,i)-point_coord(2))*tobohr
+            d_IJ(3)   = (target_%coord(3,i)-point_coord(3))*tobohr
+            call calculate_potential_q_bem(d_IJ,variables_w(i),potential)
+         enddo
+      endif
+       
+   end function calculate_potential_at_point_bem
 
 end module bem_module

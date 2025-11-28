@@ -45,6 +45,9 @@ module matrix_module
    public calculate_field_gradient_num_q   ! q-field gradient (analysis)
    public calculate_field_gradient_num_mu  ! mu-field gradient (analysis)
    public calculate_induced_field_q_bem    ! q-induced field bem (analysis)
+   public calculate_potential_q            ! q-induced potential (analysis)
+   public calculate_potential_mu           ! mu-induced potential (analysis)
+   public calculate_potential_q_bem        ! q-induced potential bem (analysis)
 
 contains
 
@@ -1462,5 +1465,103 @@ contains
       endif
 
    end subroutine calculate_induced_field_q_bem
+
+   !> Subroutine for calculating the potential due to wfq
+   !!    See Nano Lett. 2025, 25, 10802 
+   !! 
+   !!    Input  : target_      -- model
+   !!    Input  : index_       -- Index of the atom
+   !!    Input  : d_IJ         -- distance between atom and grid point(in Bohr)
+   !!    Input  : variable_w   -- The charge
+   !!    In/Out : potential    -- Potential
+   subroutine calculate_potential_q(target_,index_,d_IJ, variable_w, potential)
+ 
+      implicit none
+       
+      !input/output variables
+      class(target_type), intent(in)     :: target_
+      integer, intent(in)                :: index_              ! index atom
+      real(dp), dimension(3), intent(in) :: d_IJ ! distance from point coord
+      complex(dp), intent(in)            :: variable_w      ! i-th charge
+      complex(dp), intent(inout)         :: potential  ! potential
+ 
+      !internal variables
+      real(dp) :: R_Q_I
+      real(dp) :: distIJ
+      real(dp) :: factor
+         
+      distIJ   = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2)
+      R_Q_I    = target_%r_q(target_%map_atomtypes(index_))
+      factor = erf(distIJ/R_Q_I)
+ 
+      potential = potential + factor*variable_w/distij
+      
+   end subroutine calculate_potential_q
+
+
+   !> Subroutine for calculating the potential due to wfmu
+   !!    See Nano Lett. 2025, 25, 10802 
+   !! 
+   !!    Input  : target_      -- model
+   !!    Input  : index_       -- Index of the atom
+   !!    Input  : d_IJ         -- distance between atom and grid point(in Bohr)
+   !!    Input  : variable_w   -- The dipole
+   !!    In/Out : potential    -- Potential
+   subroutine calculate_potential_mu(target_,index_,d_IJ, variable_w,potential)
+  
+      implicit none
+       
+      !input/output variables
+      class(target_type), intent(in)        :: target_
+      integer, intent(in)                   :: index_     ! index
+      real(dp), dimension(3), intent(in)    :: d_IJ       ! i-point distance
+      complex(dp), dimension(3), intent(in) :: variable_w ! i-th dipole
+      complex(dp), intent(inout)            :: potential    ! Plasmon potential
+  
+      !internal variables
+      real(dp) :: R_Mu_I, R_Mu_I_2
+      real(dp) :: distIJ, distIJ_2, distIJ_3
+      real(dp) :: const
+      real(dp) :: factor
+      real(dp) :: fD1
+
+      distIJ   = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2)
+      distIJ_2 = distIJ**two
+      distIJ_3 = distIJ*distIJ_2
+
+      R_Mu_I   = target_%r_mu(target_%map_atomtypes(index_))
+      R_Mu_I_2 = R_Mu_I**two
+      
+      fD1 = erf(distIJ/R_Mu_I) - ((two*distIJ)/(dsqrt(pi)*R_Mu_I))* &
+                                    dexp(-distIJ_2/R_Mu_I_2)
+      potential = potential + factor/R_Mu_I_2 * &  ! derivate wrt r
+                              (variable_w(1) * d_IJ(1) + & 
+                               variable_w(2) * d_IJ(2) + &
+                               variable_w(3) * d_IJ(3))/distIJ_3
+       
+   end subroutine calculate_potential_mu
+
+   !> Subroutine for calculating the potential due to BEM
+   !! 
+   !!    Input  : d_IJ         -- distance between atom and grid point(in Bohr)
+   !!    Input  : variable_w   -- The charge
+   !!    In/Out : Potential    -- Potential
+   subroutine calculate_potential_q_bem(d_IJ, variable_w, potential)
+
+      implicit none
+
+      !input/output variables
+      real(dp), dimension(3), intent(in) :: d_IJ       ! i-point distance
+      complex(dp), intent(in)            :: variable_w ! i-th charge
+      complex(dp), intent(out)           :: Potential  ! potential
+ 
+      !internal variables
+      real(dp) :: distIJ
+        
+      distIJ = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2)
+
+      potential = potential + variable_w/distIJ
+
+   end subroutine calculate_potential_q_bem
 
 end module matrix_module

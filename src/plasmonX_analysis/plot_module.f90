@@ -121,7 +121,7 @@ contains
 
 
    !> Subroutine for creating field or density cube file
-   subroutine plot_field_or_density()
+   subroutine plot_field_or_density_or_potential()
        
       !plot field or density
       implicit none
@@ -168,6 +168,10 @@ contains
             if(control_analysis%plane_requested) then 
                if(control_analysis%what.eq.'field') then
                   call plot_field_on_planes(j, &
+                               variables_w(:,field%index_rhs_polarization(j)), &
+                               string_freq)
+               else if(control_analysis%what.eq.'potential') then
+                  call plot_potential_on_planes(j, &
                                variables_w(:,field%index_rhs_polarization(j)), &
                                string_freq)
                else if(control_analysis%what.eq.'density') then
@@ -279,7 +283,69 @@ contains
                      deallocate(grid%density_3d_q)
                      deallocate(grid%density_3d_mu)
                   endif
-               endif ! field or density for cube or plt
+               else if(control_analysis%what.eq.'potential') then
+                  !calculation potential on grid
+                  allocate(grid%potential_3d(grid%nx, grid%ny, grid%nz))
+                  !if q and mu separated, allocate the proper arrays
+                  if (control_analysis%separate_q_mu) then
+                     allocate(grid%potential_3d_q(grid%nx, grid%ny, grid%nz))
+                     allocate(grid%potential_3d_mu(grid%nx, grid%ny, grid%nz))
+                  endif
+                  call grid%calculate_potential_3d(variables_w(:, &
+                                               field%index_rhs_polarization(j)))
+                  max_quantity(1,j) = maxval(dble(grid%potential_3d))
+                  i_max(1,j,:)      = maxloc(dble(grid%potential_3d))
+                  max_quantity(2,j) = maxval(aimag(grid%potential_3d))
+                  i_max(2,j,:)      = maxloc(aimag(grid%potential_3d))
+                  !common root for output files
+                  root_3d = trim(out_analysis%root_folder) //         &
+                            trim(out_analysis%root_filename)// "-" // & 
+                            field%polarization_name(j)// "-"//        &
+                            trim(string_freq)
+                  !plot based on plt or cube option
+                  if(trim(grid%format_).eq.'plt') then
+                     !write total potential plt files
+                     plt_file = trim(root_3d) // '-VRe.plt'
+                     call write_plt_file(plt_file, dble(grid%potential_3d))
+                     plt_file = trim(root_3d) // '-VIm.plt'
+                     call write_plt_file(plt_file, aimag(grid%potential_3d))
+                     if (control_analysis%separate_q_mu) then
+                        !write FQ potential plt files
+                        plt_file = trim(root_3d) // '-VRe_wFQ.plt'
+                        call write_plt_file(plt_file, dble(grid%potential_3d_q))
+                        plt_file = trim(root_3d) // '-VIm_wFQ.plt'
+                        call write_plt_file(plt_file, aimag(grid%potential_3d_q))
+                        !write FMu potential plt files
+                        plt_file = trim(root_3d) // '-VRe_wFMu.plt'
+                        call write_plt_file(plt_file, dble(grid%potential_3d_mu))
+                        plt_file = trim(root_3d) // '-VIm_wFMu.plt'
+                        call write_plt_file(plt_file, aimag(grid%potential_3d_mu))
+                     endif
+                  else if(trim(grid%format_).eq.'cube') then
+                     !write total potential cube files
+                     cube_file = trim(root_3d) // '-VRe.cube'
+                     call write_cube_file(cube_file, dble(grid%potential_3d))
+                     cube_file = trim(root_3d) // '-VIm.cube'
+                     call write_cube_file(cube_file, aimag(grid%potential_3d))
+                     if (control_analysis%separate_q_mu) then
+                        !write FQ potential cube files
+                        cube_file = trim(root_3d) // '-VRe_wFQ.cube'
+                        call write_cube_file(cube_file, dble(grid%potential_3d_q))
+                        cube_file = trim(root_3d) // '-VIm_wFQ.cube'
+                        call write_cube_file(cube_file, aimag(grid%potential_3d_q))
+                        !write FMu potential cube files
+                        cube_file = trim(root_3d) // '-VRe_wFMu.cube'
+                        call write_cube_file(cube_file, dble(grid%potential_3d_mu))
+                        cube_file = trim(root_3d) // '-VIm_wFMu.cube'
+                        call write_cube_file(cube_file, aimag(grid%potential_3d_mu))
+                     endif
+                  endif
+                  deallocate(grid%potential_3d)
+                  if (control_analysis%separate_q_mu) then
+                     deallocate(grid%potential_3d_q)
+                     deallocate(grid%potential_3d_mu)
+                  endif
+               endif ! field or density or potential for cube or plt
                call print_quantity_analysis_3d(control_analysis%what, &
                                                j,                     &
                                                max_quantity(:,j),     &
@@ -289,7 +355,7 @@ contains
          enddo ! polarization
       enddo !freq
   
-   end subroutine plot_field_or_density
+   end subroutine plot_field_or_density_or_potential
 
 
    !> Subroutine for plotting field on planes
@@ -392,6 +458,61 @@ contains
       deallocate(grid%density_2d)
   
    end subroutine plot_density_on_planes
+
+
+   !> Subroutine for plotting density on planes
+   !!    Input  : i_pol        -- polarization index
+   !!    Input  : variables_w  -- freq-dep variables
+   !!    Input  : string_freq  -- frequency as a string
+   subroutine plot_potential_on_planes(i_pol,variables_w,string_freq)
+       
+      implicit none
+  
+      !input/output variables
+      integer, intent(in)           :: i_pol
+      character(len=12), intent(in) :: string_freq
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+       
+      !internal variables
+      integer :: i 
+      real(dp) :: third_coord
+  
+      character(len=20)   :: string_coord
+      character(len=1000) :: csv_file
+  
+      character(len=21) :: format_1 = "(1x,a,i9,2x,a,f20.2/)"
+  
+      allocate(grid%potential_2d(grid%n_2d_points(1), grid%n_2d_points(2)))
+  
+      do i = 1, control_analysis%n_plane
+         !third coordinate is updated for each plane
+         third_coord = control_analysis%start_plane + &
+                       (i-1)*control_analysis%step_plane
+         write(string_coord,'(f20.2)') third_coord
+         string_coord = adjustl(string_coord)
+         write(out_analysis%iunit,format_1) 'Plane: ', i, 'Coord: ', third_coord
+         flush(out_analysis%iunit)
+          
+         call grid%calculate_potential_2d(variables_w,third_coord)
+  
+         !write csv real part
+         csv_file = trim(out_analysis%plane_folder) //         &
+                    trim(out_analysis%root_filename)// "-" //  & 
+                    field%polarization_name(i_pol)// "-"//     &
+                    trim(string_freq)//"-p-"//                 &
+                    trim(string_coord)//'-VRe.csv'
+         call write_csv_file(csv_file, dble(grid%potential_2d))
+         !write csv imaginary part
+         csv_file = trim(out_analysis%plane_folder) //         &
+                    trim(out_analysis%root_filename)// "-" //  & 
+                    field%polarization_name(i_pol)// "-"//     &
+                    trim(string_freq)//"-p-"//                 &
+                    trim(string_coord)//'-VIm.csv'
+         call write_csv_file(csv_file, aimag(grid%potential_2d))
+      enddo
+      deallocate(grid%potential_2d)
+  
+   end subroutine plot_potential_on_planes
 
 
    !> Subroutine for writing PQR files
@@ -644,7 +765,7 @@ contains
                                             coord_max(2), &
                                             coord_max(3), &
                                             maximum(1,1)
-      else if (trim(what).eq.'density') then
+      else if (trim(what).eq.'density'.or.trim(what).eq.'potential') then
          !real
          index_max = i_max(1,i_pol,:)
          coord_max = grid%get_coordinate_index(index_max)
@@ -673,7 +794,7 @@ contains
    !! This calculates:
    !!   int_V |E_ind(x,y,z)|^2 / |E^max_ind|^2 dV 
    !!   see Nanolett 2015, 15, 3410
-   !!    Input  : what         -- field or density
+   !!    Input  : what         -- field or density or potential
    !!    Input  : pol_name     -- polarization name (Ex, Ey, Ez)
    !!    Input  : integral     -- maximum of the integral in the grid
    !!    Input  : maximum      -- maximum of the field in the grid

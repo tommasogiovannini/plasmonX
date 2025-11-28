@@ -64,6 +64,10 @@ module wfqfmu_module
                    calculate_density_at_point_wfqfmu      
       procedure :: calculate_density_at_point_q_mu_separated => &
                    calculate_density_at_point_q_mu_separated_wfqfmu
+      procedure :: calculate_potential_at_point             => &
+                   calculate_potential_at_point_wfqfmu      
+      procedure :: calculate_potential_at_point_q_mu_separated => &
+                   calculate_potential_at_point_q_mu_separated_wfqfmu
    end type wfqfmu_type
     
    type (wfqfmu_type), target, save :: wfqfmu
@@ -1079,5 +1083,82 @@ contains
       enddo                  
        
    end function calculate_density_at_point_q_mu_separated_wfqfmu
+
+
+   !> Function for calculating the potential at a specific point
+   !!    Input   : target_      -- model 
+   !!    Input   : point_coord  -- coordinates of the point
+   !!    Input   : variables_w  -- w-variables
+   !!    Output  : potential    -- Potential
+   function calculate_potential_at_point_wfqfmu(target_,point_coord, &
+                                                variables_w) result(potential)
+  
+      implicit none
+       
+      !input/output variables
+      class(wfqfmu_type), intent(in)     :: target_
+      real(dp), dimension(3), intent(in) :: point_coord
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+      complex(dp) :: potential
+  
+      !internal variables
+      integer  :: i
+      integer  :: index_mu
+      real(dp), dimension(3) :: d_IJ
+       
+      potential = zero
+      do i = 1, target_%n_atoms  
+         d_IJ(1)   = (target_%coord(1,i)-point_coord(1))*tobohr
+         d_IJ(2)   = (target_%coord(2,i)-point_coord(2))*tobohr
+         d_IJ(3)   = (target_%coord(3,i)-point_coord(3))*tobohr
+         !wfq contribution
+         call calculate_potential_q(target_,i,d_IJ,variables_w(i),potential)
+         !wfmu contribution
+         index_mu = 3*(i-1) + target_%n_atoms + 1
+         call calculate_potential_mu(target_,i,d_IJ,variables_w(index_mu),potential)
+      enddo                  
+       
+   end function calculate_potential_at_point_wfqfmu
+
+
+   !> Function for calculating the potential at a specific point 
+   !! separating q and mu contributions
+   !!    Input   : target_      -- model 
+   !!    Input   : point_coord  -- coordinates of the point
+   !!    Input   : variables_w  -- w-variables
+   !!    Output  : potentials   -- 3D array: (1) FQ (2) FMu (3) Total
+   function calculate_potential_at_point_q_mu_separated_wfqfmu(target_,     &
+                                                               point_coord, &
+                                                               variables_w) &
+            result(potentials)
+  
+      implicit none
+       
+      !input/output variables
+      class(wfqfmu_type), intent(in)     :: target_
+      real(dp), dimension(3), intent(in) :: point_coord
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+      complex(dp), dimension(3) :: potentials
+  
+      !internal variables
+      integer  :: i
+      integer  :: index_mu
+      real(dp), dimension(3) :: d_IJ
+       
+      potentials(:) = zero
+      do i = 1, target_%n_atoms  
+         d_IJ(1)   = (target_%coord(1,i)-point_coord(1))*tobohr
+         d_IJ(2)   = (target_%coord(2,i)-point_coord(2))*tobohr
+         d_IJ(3)   = (target_%coord(3,i)-point_coord(3))*tobohr
+         !wfq contribution
+         call calculate_potential_q(target_,i,d_IJ,variables_w(i),potentials(1))
+         !wfmu contribution
+         index_mu = 3*(i-1) + target_%n_atoms + 1
+         call calculate_potential_mu(target_,i,d_IJ,variables_w(index_mu),potentials(2))
+         !total potential
+         potentials(3) = potentials(1) + potentials(2)
+      enddo                  
+       
+   end function calculate_potential_at_point_q_mu_separated_wfqfmu
 
 end module wfqfmu_module

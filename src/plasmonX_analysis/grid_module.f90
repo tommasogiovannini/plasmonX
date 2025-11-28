@@ -37,6 +37,10 @@ module grid_module
       complex(dp), dimension(:,:,:), allocatable :: density_3d_q
       complex(dp), dimension(:,:,:), allocatable :: density_3d_mu
       complex(dp), dimension(:,:), allocatable   :: density_2d
+      complex(dp), dimension(:,:,:), allocatable :: potential_3d
+      complex(dp), dimension(:,:,:), allocatable :: potential_3d_q
+      complex(dp), dimension(:,:,:), allocatable :: potential_3d_mu
+      complex(dp), dimension(:,:), allocatable   :: potential_2d
       !grid defined by the used
       logical :: user_defined = .false.
       !format = plt or cube
@@ -51,6 +55,8 @@ module grid_module
       procedure :: calculate_field_3d
       procedure :: calculate_density_2d
       procedure :: calculate_density_3d
+      procedure :: calculate_potential_2d
+      procedure :: calculate_potential_3d
       procedure :: get_coordinate_index
 
    end type grid_type
@@ -301,6 +307,65 @@ contains
    end subroutine calculate_density_3d
 
 
+   !> Subroutine for calculating the induced potential in a 3D grid
+   !!    In/Out : grid        -- grid
+   !!    Input  : variables_w -- dynamic variables producing the field
+   subroutine calculate_potential_3d(grid, variables_w)
+  
+      implicit none
+  
+      !input/output variables
+      class(grid_type), intent(inout) :: grid
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+  
+      !internal variables
+      integer :: k, j, i
+      real(dp), dimension(3) :: point_coord
+      complex(dp) :: potential
+      complex(dp), dimension(3) :: potentials ! (1) FQ (2) FMu (3) Total
+      integer :: idx, n_total
+  
+      n_total = grid%nx * grid%ny * grid%nz
+      ! standard total potential
+      if (.not.control_analysis%separate_q_mu) then
+         !$omp parallel do private(idx,i,j,k,point_coord,potential) &
+         !$omp schedule(dynamic)
+         do idx = 0, n_total - 1
+            i = mod(idx, grid%nx) + 1
+            j = mod((idx / grid%nx), grid%ny) + 1
+            k = idx / (grid%nx * grid%ny) + 1
+            point_coord(1) = grid%min_coord(1) + (i-1)*grid%step(1)
+            point_coord(2) = grid%min_coord(2) + (j-1)*grid%step(2)
+            point_coord(3) = grid%min_coord(3) + (k-1)*grid%step(3)
+  
+            potential = target_%calculate_potential_at_point(point_coord, &
+                                                           variables_w)
+            grid%potential_3d(i,j,k) = potential
+         enddo
+         !$omp end parallel do
+      else ! separate_q_mu for wfqfmu calculations
+         !$omp parallel do private(idx,i,j,k,point_coord,potentials) &
+         !$omp schedule(dynamic)
+         do idx = 0, n_total - 1
+            i = mod(idx, grid%nx) + 1
+            j = mod((idx / grid%nx), grid%ny) + 1
+            k = idx / (grid%nx * grid%ny) + 1
+            point_coord(1) = grid%min_coord(1) + (i-1)*grid%step(1)
+            point_coord(2) = grid%min_coord(2) + (j-1)*grid%step(2)
+            point_coord(3) = grid%min_coord(3) + (k-1)*grid%step(3)
+  
+            potentials = target_%calculate_potential_at_point_q_mu_separated(     &
+                                                      point_coord, variables_w)
+            grid%potential_3d_q(i,j,k)  = potentials(1)
+            grid%potential_3d_mu(i,j,k) = potentials(2)
+            grid%potential_3d(i,j,k)    = potentials(3)
+         enddo
+         !$omp end parallel do
+      endif
+       
+   end subroutine calculate_potential_3d
+
+
    !> Subroutine for calculating the induced field in a 2D grid
    !! This calculates |E|/|E_0|
    !!    In/Out : grid        -- grid
@@ -451,6 +516,71 @@ contains
       endif
   
    end subroutine calculate_density_2d
+
+
+   !> Subroutine for calculating the induced potential in a 2D grid
+   !!    In/Out : grid        -- grid
+   !!    Input  : variables_w -- dynamic variables producing the field
+   !!    Input  : third_coord -- the third coordinate of the plane
+   subroutine calculate_potential_2d(grid, variables_w, third_coord)
+  
+      implicit none
+  
+      !input/output variables
+      class(grid_type), intent(inout) :: grid
+      real(dp), intent(in) :: third_coord ! third coordinate -- plane
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+  
+      !internal variables
+      integer :: j, i
+      real(dp), dimension(3)    :: point_coord
+      complex(dp) :: potential
+  
+      !xy plane
+      if(control_analysis%plane.eq.'xy') then
+         !$omp parallel do private(i,j,point_coord,potential), collapse(2)
+         do j = 1, grid%ny  !y
+            do i = 1, grid%nx !x
+               point_coord(1) = grid%min_coord(1) + (i-1)*grid%step(1)
+               point_coord(2) = grid%min_coord(2) + (j-1)*grid%step(2)
+               point_coord(3) = third_coord
+               potential = target_%calculate_potential_at_point(point_coord, &
+                                                                variables_w)
+               grid%potential_2d(i,j) = potential
+            enddo
+         enddo
+         !$omp end parallel do
+      !xz plane
+      else if(control_analysis%plane.eq.'xz') then
+         !$omp parallel do private(i,j,point_coord,potential), collapse(2)
+         do j = 1, grid%nz  !z
+            do i = 1, grid%nx !x
+               point_coord(1) = grid%min_coord(1) + (i-1)*grid%step(1)
+               point_coord(2) = third_coord
+               point_coord(3) = grid%min_coord(3) + (j-1)*grid%step(3)
+               potential = target_%calculate_potential_at_point(point_coord, &
+                                                                variables_w)
+               grid%potential_2d(i,j) = potential
+            enddo
+         enddo
+         !$omp end parallel do
+      !yz plane
+      else if(control_analysis%plane.eq.'yz') then
+         !$omp parallel do private(i,j,point_coord,potential), collapse(2)
+         do j = 1, grid%nz  !z
+            do i = 1, grid%ny !y
+               point_coord(1) = third_coord
+               point_coord(2) = grid%min_coord(2) + (i-1)*grid%step(2)
+               point_coord(3) = grid%min_coord(3) + (j-1)*grid%step(3)
+               potential = target_%calculate_potential_at_point(point_coord, &
+                                                                variables_w)
+               grid%potential_2d(i,j) = potential
+            enddo
+         enddo
+         !$omp end parallel do
+      endif
+  
+   end subroutine calculate_potential_2d
 
 
    !> Function to getting the coordinate given the index

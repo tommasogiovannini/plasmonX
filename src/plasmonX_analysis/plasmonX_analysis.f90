@@ -39,8 +39,9 @@ open(unit=out_analysis%iunit,file=out_analysis%filename,status="UNKNOWN", &
       call plot_pqr()
    !field or density requested   
    else if (control_analysis%what.eq.'field'.or. &
+            control_analysis%what.eq.'potential'.or. &
             control_analysis%what.eq.'density') then
-      call plot_field_or_density()
+      call plot_field_or_density_or_potential()
    endif
 close(out_analysis%iunit)
 

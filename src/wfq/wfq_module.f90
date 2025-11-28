@@ -66,6 +66,8 @@ module wfq_module
                    calculate_induced_field_at_point_wfq
       procedure :: calculate_density_at_point             => &
                    calculate_density_at_point_wfq      
+      procedure :: calculate_potential_at_point             => &
+                   calculate_potential_at_point_wfq      
    end type wfq_type
     
    type (wfq_type), target, save :: wfq
@@ -646,5 +648,37 @@ contains
       enddo                  
        
    end function calculate_density_at_point_wfq
+
+
+   !> Function for calculating the potential at a specific point
+   !!    Input   : target_      -- model 
+   !!    Input   : point_coord  -- coordinates of the point
+   !!    Input   : variables_w  -- w-variables
+   !!    Output  : potential    -- Potential
+   function calculate_potential_at_point_wfq(target_,point_coord, &
+                                           variables_w) result(potential)
+  
+      implicit none
+       
+      !input/output variables
+      class(wfq_type), intent(in)        :: target_
+      real(dp), dimension(3), intent(in) :: point_coord
+      complex(dp), dimension(target_%n_var), intent(in) :: variables_w
+      complex(dp) :: potential
+  
+      !internal variables
+      integer  :: i
+      real(dp), dimension(3) :: d_IJ
+       
+      potential = zero
+      do i = 1, target_%n_var
+         d_IJ(1)   = (target_%coord(1,i)-point_coord(1))*tobohr
+         d_IJ(2)   = (target_%coord(2,i)-point_coord(2))*tobohr
+         d_IJ(3)   = (target_%coord(3,i)-point_coord(3))*tobohr
+         call calculate_potential_q(target_, i, d_IJ, variables_w(i), potential)
+      enddo                  
+       
+   end function calculate_potential_at_point_wfq
+
 
 end module wfq_module
