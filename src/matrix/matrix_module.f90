@@ -1522,7 +1522,6 @@ contains
       real(dp) :: R_Mu_I, R_Mu_I_2
       real(dp) :: distIJ, distIJ_2, distIJ_3
       real(dp) :: const
-      real(dp) :: factor
       real(dp) :: fD1
 
       distIJ   = dsqrt(d_IJ(1)**2 + d_IJ(2)**2 + d_IJ(3)**2)
@@ -1534,7 +1533,8 @@ contains
       
       fD1 = erf(distIJ/R_Mu_I) - ((two*distIJ)/(dsqrt(pi)*R_Mu_I))* &
                                     dexp(-distIJ_2/R_Mu_I_2)
-      potential = potential + factor/R_Mu_I_2 * &  ! derivate wrt r
+
+      potential = potential + fD1 * &  
                               (variable_w(1) * d_IJ(1) + & 
                                variable_w(2) * d_IJ(2) + &
                                variable_w(3) * d_IJ(3))/distIJ_3
